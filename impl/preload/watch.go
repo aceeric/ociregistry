@@ -246,9 +246,19 @@ func loadListFileW(path string, pullTimeout time.Duration) (LedgerResult, bool) 
 // same is done for the image for the server's platform, by its digest url. The
 // function returns how many manifests were pulled as described next:
 //
-//	0 - Nothing loaded
-//	1 - One manifest loaded (an image manifest)
-//	2 - Two manifests loaded (image list, then image)
+//   - 0: Nothing loaded
+//   - 1: One manifest loaded (an image manifest)
+//   - 2: Two manifests loaded (image list, then image)
+//
+// loadImage (called by the watcher here) has differences as compared to how an image is handled in pull-through:
+//
+//   - If any image digest from the upstream is different then cached, the image is
+//     re-pulled here. In pull-through mode this requires a matching `--no-cache` pattern.
+//   - The image pull date here is set as blank, whereas when pull-through, the pull date
+//     is set to the pull datetime.
+//   - If the upstream is unreachable here it's an error as in pull-through, except here
+//     `--no-cache` is not honored whereas in pull-through, a match on `--no-cache` will pull
+//     the cached image if the upstream isn't reachable.
 func loadImage(url string, pullTimeout time.Duration) (int, error) {
 	pr, err := pullrequest.NewPullRequestFromUrl(url)
 	if err != nil {

@@ -29,6 +29,47 @@ var cfg = config.Configuration{}
 // it into cfg.PruneConfig.DryRun.
 var pruneDryRun string
 
+var serveSubCmdDescr = `
+Runs the pull-through registry. The --preload-images arg accepts the following: the name of a
+plain text file containing an image list, the name of a tarball, a directory (its files, one level
+deep), a glob expression for any of the above, or all of the above comma-separated. Glob expressions
+must be single-quote enclosed to prevent shell expansion. Complex example: --preload-images
+'foo*.tar,myimagelist.txt,myotherlist.txt,frobozz*.tgz'
+
+The --no-cache arg is a Go regex, and is repeatable. An image whose canonical url (e.g. docker.io/
+library/hello-world:latest) matches any --no-cache regex is always pulled from the upstream. If
+that pull fails, the cached copy is served. Single-quote each regex to prevent shell expansion.
+Example: --no-cache ':latest$' --no-cache ':(nightly|pr-[0-9]+)$'`
+
+var loadSubCmdDescr = `
+Loads the image cache using the server as a cli. The --images arg accepts the following: the
+name of a plain text file containing an image list, the name of a tarball, a directory (its files,
+one level deep), a glob expression for any of the above, or all of the above comma-separated. Glob
+expressionsmust be single-quote enclosed to prevent shell expansion. Complex example:
+
+--images 'foo*.tar,myimagelist.txt,myotherlist.txt,frobozz*.tgz'`
+
+var listSubCmdDescr = `
+Lists the cache as it is on the file system. Output is compact horizontally and unsorted
+Use linux tools to format and sort. E.g.:
+
+bin/ociregistry list --header --short-digest | awk 'NR==1; NR>1 {print | "sort -k1,1n"}' | column -t`
+
+var pruneSubCmdDescr = `
+Prunes the cache on the filesystem (server should not be running). Note: --dry-run defaults
+to true so specify --dry-run false to actually prune. Important: the date format must be exactly as
+in the --date arg help below. As a safety, at most --count matching manifests are pruned (default 5).
+A count of -1 means all. Images are pruned in url order, along with the image manifests of any image
+list among them.`
+
+var migrateSubCmdDescr = `
+Migrates the cache from the pre-2.0.0 layout (manifests named by digest in the lts and img
+directories) to the current layout (one file per image url in the manifests directory). The
+legacy directories are not modified. A report is written to manifests/migration-report.txt.
+The serve command migrates automatically; load, list and prune require a migrated cache.
+Stop any server using the cache first. Exits 0 if the migration is complete (skipped files
+are listed in the report), 1 if any manifest could not be written.`
+
 // cmds is for the command line parser urfave/cli
 var cmds = &cli.Command{
 	Name:  "ociregistry",
@@ -102,14 +143,7 @@ var cmds = &cli.Command{
 				fromCmdline.Command = "serve"
 				return nil
 			},
-			Description: "Runs the pull-through registry. The --preload-images arg accepts the following: the name of\n" +
-				"a plain text file containing an image list, the name of a tarball, a directory (its files, one level\n" +
-				"deep), a glob expression for any of the above, or all of the above comma-separated. Glob expressions must be single-quote enclosed to prevent shell\n" +
-				"expansion. Complex example: --preload-images 'foo*.tar,myimagelist.txt,myotherlist.txt,frobozz*.tgz'\n\n" +
-				"The --no-cache arg is a Go regex, and is repeatable. An image whose canonical url (e.g.\n" +
-				"docker.io/library/hello-world:latest) matches any --no-cache regex is always pulled from the upstream.\n" +
-				"If that pull fails, the cached copy is served. Single-quote each regex to prevent shell expansion.\n" +
-				"Example: --no-cache ':latest$' --no-cache ':(nightly|pr-[0-9]+)$'",
+			Description: serveSubCmdDescr[1:],
 			Flags: []cli.Flag{
 				// validation at point of use
 				&cli.StringFlag{
@@ -268,10 +302,7 @@ var cmds = &cli.Command{
 				fromCmdline.Command = "load"
 				return nil
 			},
-			Description: "Loads the image cache using the server as a cli. The --images arg accepts the following: the\n" +
-				"name of a plain text file containing an image list, the name of a tarball, a directory (its files, one\n" +
-				"level deep), a glob expression for any of the above, or all of the above comma-separated. Glob expressions must be single-quote enclosed to prevent shell\n" +
-				"expansion. Complex example: --images 'foo*.tar,myimagelist.txt,myotherlist.txt,frobozz*.tgz'",
+			Description: loadSubCmdDescr[1:],
 			Flags: []cli.Flag{
 				// validation at point of use
 				&cli.StringFlag{
@@ -346,9 +377,7 @@ var cmds = &cli.Command{
 				fromCmdline.Command = "list"
 				return nil
 			},
-			Description: "Lists the cache as it is on the file system. Output is compact horizontally and unsorted.\n" +
-				"Use linux tools to format and sort. E.g.:\n" +
-				"bin/ociregistry list --header --short-digest | awk 'NR==1; NR>1 {print | \"sort -k1,1n\"}' | column -t",
+			Description: listSubCmdDescr[1:],
 			Flags: []cli.Flag{
 				&cli.BoolFlag{
 					Name:        "header",
@@ -390,10 +419,7 @@ var cmds = &cli.Command{
 				cfg.PruneConfig.DryRun, _ = strconv.ParseBool(pruneDryRun)
 				return nil
 			},
-			Description: "Prunes the cache on the filesystem (server should not be running). Note: --dry-run defaults\n" +
-				"to true so specify --dry-run false to actually prune. Important: the date format must be exactly as\n" +
-				"in the --date arg help. As a safety, at most --count matching manifests are pruned (default 5, -1\n" +
-				"for all), in url order, along with the image manifests of any image list among them.",
+			Description: pruneSubCmdDescr[1:],
 			Flags: []cli.Flag{
 				&cli.StringFlag{
 					Name:        "pattern",
@@ -462,12 +488,7 @@ var cmds = &cli.Command{
 				fromCmdline.Command = "migrate-cache"
 				return nil
 			},
-			Description: "Migrates the cache from the legacy layout (manifests named by digest in the lts and img\n" +
-				"directories) to the current layout (one file per image url in the manifests directory). The\n" +
-				"legacy directories are not modified. A report is written to manifests/migration-report.txt.\n" +
-				"The serve command migrates automatically; load, list and prune require a migrated cache.\n" +
-				"Stop any server using the cache first. Exits 0 if the migration is complete (skipped files\n" +
-				"are listed in the report), 1 if any manifest could not be written.",
+			Description: migrateSubCmdDescr[1:],
 			Flags: []cli.Flag{
 				&cli.BoolFlag{
 					Name:        "dry-run",

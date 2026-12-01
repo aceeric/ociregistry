@@ -2,7 +2,6 @@
 
 # On deck
 
-- cmd/subcmd/serve.go: `swagger, err := api.GetSwagger()` deprecated
 - Image in ghcr.io?
 - Helm chart: switch the deployment strategy to Recreate, or maxSurge: 0, maxUnavailable: 1, so
   two pods never run on the same cache during an upgrade or if evicted as part of cluster auto
@@ -14,6 +13,7 @@
 
 # Backlog
 
+- https://github.com/github/codeql-action
 - Document every command option with an example
 - Config parse
 - Server base url (for ingress)

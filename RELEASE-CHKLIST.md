@@ -3,7 +3,7 @@
 | Step                                                     | Command                                    |
 |----------------------------------------------------------|--------------------------------------------|
 | Download and install latest go version                   | `sudo make update-go`                      |
-| Update go version in go.mod if a new version available   | `make bump-go GO_VERSION=n.nn.n`           |
+| Update go version in go.mod if a new version available   | `make bump-go GO_VERSION_NEW=n.nn.n`       |
 | Update dependencies in go.mod                            | `make update-modules`                      |
 | Bump chart version                                       | `make bump-chart CHART_VERSION_NEW=n.nn.n` |
 | Update CHANGELOG.md (add a `## n.nn.n` section)          | manual                                     |

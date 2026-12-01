@@ -9,8 +9,7 @@ DIST           := $(ROOT)/dist
 RELEASE_ARCHES ?= amd64 arm64
 
 .PHONY : all
-all:
-	@echo Run 'make help' to see a list of available targets
+all: help
 
 .PHONY: vartest
 vartest:
@@ -165,8 +164,8 @@ update-go:
 
 .PHONY: bump-go
 bump-go:
-	@test -n "$(GO_VERSION)" || (echo "GO_VERSION required, e.g. make bump-go GO_VERSION=1.27.2"; exit 1)
-	sed -i "s/^go .*/go $(GO_VERSION)/" $(ROOT)/go.mod
+	@test -n "$(GO_VERSION_NEW)" || (echo "GO_VERSION_NEW required, e.g. make bump-go GO_VERSION_NEW=1.27.4"; exit 1)
+	sed -i "s/^go .*/go $(GO_VERSION_NEW)/" $(ROOT)/go.mod
 	go build ./...
 	$(MAKE) test
 
@@ -182,72 +181,30 @@ help:
 
 export HELPTEXT
 define HELPTEXT
-This make file provides the following targets:
-
-update-go         Pulls down and installs the latest golang. Must run as sudo. E.g.
-                  'sudo make update-go'.
-
-bump-go           Updates the go version in go.mod, builds (with no binary output - just a test
-                  build, and runs the unit tests.) E.g.: 'make bump-go GO_VERSION=n.nn.n'.
-
-bump-chart        Updates the chart version in charts/ociregistry/Chart.yaml. E.g.:
-                  'make bump-chart CHART_VERSION_NEW=n.nn.n'.
-
-test              Runs the unit tests.
-
-vet               Runs go vet.
-
-go-install        Runs go install for components needed locally.
-
-vulncheck         Runs govulncheck.
-                  Requires 'go install golang.org/x/vuln/cmd/govulncheck@latest'.
-
-gocyclo           Runs gocyclo.
-
-coverage          Runs 'go tool cover' to show coverage of the most recent test run in a browser
-                  window. (Does not run the unit tests.)
-
-update-modules    Runs 'go get -u' and 'go mod tidy' and does a validation build/test to ensure
-                  nothing about the module updates broke the server.
-
-coverage-rpt      Creates a coverage report of the most recent test run. (Does not run the unit tests.)
-                  Requires 'go install github.com/vladopajic/go-test-coverage/v2@latest'.
-
-oapi-codegen      Generates go code in the 'api' directory from the 'ociregistry.yaml' open API
-                  schema and configuration files in that directory.
-                  Requires 'go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@latest'.
-
-server            Builds the server binary on your desktop. After building then run the server
-                  on your desktop: 'bin/ociregistry --help' for testing. You can also run the server
-                  binary as a systemd service. See the 'systemd-service' directory for more details.
-
-server-install    Runs systemd-service/manual-install to install the server as a systemd service.
-                  Requires sudo. E.g.: 'sudo make server-install'.
-
-staticcheck       Runs staticcheck in a docker container, mounting the current working directory
-                  into the container.
-
-image             Builds the server '$(SERVER_VERSION)' OCI image and and pushes it to the
-                  '$(REGISTRY)' OCI distribution server, in the '$(ORG)' user/org.
-                  Requires the appropriate push permissions, of course.
-
-image-archive     Builds the multi-arch server image as an OCI archive in 'dist/' (no push).
-                  Run after 'make image' so the build cache is reused.
-
-release-binaries  Builds linux binaries for '$(RELEASE_ARCHES)' and packages each one, with the
-                  systemd-service files, as a tarball in 'dist/'.
-
-release-notes     Prints the GitHub release notes for SERVER_VERSION: the CHANGELOG.md
-                  section plus the commits since the previous release tag.
-
-helm-docs         Builds the Helm chart README from values and the README template.
-                  Requires 'go install github.com/norwoodj/helm-docs/cmd/helm-docs@latest'.
-
-helm-package      Builds the Helm chart tarball.
-
-helm-push         Publishes the Helm chart to Quay.
-
-helm-artifacthub  Pushes Artifact hub verified publisher file to Quay.
-                  Requires https://oras.land/docs/installation/#linux.
-
+make: Available targets for this project:
+* bump-chart:             Set version and appVersion in Chart.yaml. E.g.: make bump-chart CHART_VERSION_NEW=1.20.0
+* bump-go:                Set the go version in go.mod, then build and test. E.g.: make bump-go GO_VERSION_NEW=1.27.2
+* coverage:               Show coverage of the most recent test run in a browser (does not run tests)
+* coverage-rpt:           Create a coverage report of most recent test run (requires github.com/vladopajic/go-test-coverage/v2)
+* go-install:             Run go install for components needed locally by the targets
+* gocyclo:                Run gocyclo
+* helm-artifacthub:       Push Artifact hub verified-publisher file to Quay (requires https://oras.land/docs/installation/#linux)
+* helm-docs:              Build the Helm chart README (requires github.com/norwoodj/helm-docs/cmd/helm-docs)
+* helm-package:           Build the Helm chart tarball
+* helm-push:              Publish the Helm chart to Quay
+* image:                  Build the multi-arch server image and push it to the registry
+* image-archive:          Build the multi-arch server image as an OCI archive in dist/ (no push). Run after 'image'
+* oapi-codegen:           Scaffolds the REST API in api/ from ociregistry.yaml (requires github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen)
+* old-image:              Single-arch local image build (for desktop testing)
+* release-binaries:       Build and tarball linux binaries for each of RELEASE_ARCHES into dist/
+* release-notes:          Print GitHub release notes for SERVER_VERSION (CHANGELOG section + commits since last tag)
+* server:                 Build the server binary into bin/ociregistry
+* server-install:         Run systemd-service/manual-install to install the server as a systemd service (requires sudo)
+* staticcheck:            Run staticcheck in a docker container against the code on the file system
+* test:                   Run the unit tests
+* update-go:              Download and install the latest Go (requires sudo)
+* update-modules:         go get -u + go mod tidy, then a validation build and test
+* vartest:                Print the computed version variables
+* vet:                    Run go vet
+* vulncheck:              Run govulncheck (requires golang.org/x/vuln/cmd/govulncheck)
 endef

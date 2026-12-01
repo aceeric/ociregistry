@@ -1,0 +1,252 @@
+version: '3'
+
+vars:
+  SERVER_VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  GO_VERSION:
+    sh: awk '/^go /{print $2}' go.mod
+  DATETIME:
+    sh: date -u +%Y-%m-%dT%T.%2NZ
+  REGISTRY: quay.io
+  ORG: appzygy
+  CHART_VERSION:
+    sh: grep '^version:' charts/ociregistry/Chart.yaml | awk '{print $2}'
+  DIST: dist
+  RELEASE_ARCHES: amd64 arm64
+  IMAGE: '{{.REGISTRY}}/{{.ORG}}/ociregistry:{{.SERVER_VERSION}}'
+  BUILD_ARGS: >-
+    --build-arg SERVER_VERSION={{.SERVER_VERSION}}
+    --build-arg DATETIME={{.DATETIME}}
+    --build-arg GO_VERSION={{.GO_VERSION}}
+  LDFLAGS: -X 'main.buildVer={{.SERVER_VERSION}}' -X 'main.buildDtm={{.DATETIME}}'
+
+tasks:
+  default:
+    desc: Displays help
+    silent: true
+    cmds:
+      - '{{.TASK_EXE}} --list'
+
+  vartest:
+    desc: Print the computed version variables
+    silent: true
+    cmds:
+      - echo SERVER_VERSION={{.SERVER_VERSION}}
+      - echo GO_VERSION={{.GO_VERSION}}
+      - echo CHART_VERSION={{.CHART_VERSION}}
+
+  go-install:
+    desc: Run go install for components needed locally by the tasks
+    cmds:
+      - go install github.com/norwoodj/helm-docs/cmd/helm-docs@latest
+      - go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@latest
+      - go install github.com/vladopajic/go-test-coverage/v2@latest
+      - go install golang.org/x/vuln/cmd/govulncheck@latest
+
+  oapi-codegen:
+    desc: Scaffolds the REST API in api/ from ociregistry.yaml (requires github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen)
+    preconditions:
+      - sh: command -v oapi-codegen
+        msg: "oapi-codegen not found. Run 'task go-install'."
+    cmds:
+      - oapi-codegen -config api/server.cfg.yaml api/ociregistry.yaml
+      - oapi-codegen -config api/models.cfg.yaml api/ociregistry.yaml
+
+  test:
+    desc: Run the unit tests
+    cmds:
+      - |
+        go test ./cmd/... ./impl/... ./mock/... \
+          -coverpkg ./... -covermode=atomic \
+          -v -cover -coverprofile=cover.out
+
+  coverage:
+    desc: Show coverage of the most recent test run in a browser (does not run tests)
+    cmds:
+      - go tool cover -html=cover.out
+
+  update-modules:
+    desc: go get -u + go mod tidy, then a validation build and test
+    cmds:
+      - go get -u ./...
+      - rm go.sum
+      - sed -i '/\/\/ indirect/d' go.mod
+      - go mod tidy
+      - go build ./...
+      - task: test
+
+  coverage-rpt:
+    desc: Create a coverage report of most recent test run (requires github.com/vladopajic/go-test-coverage/v2)
+    preconditions:
+      - sh: command -v go-test-coverage
+        msg: "go-test-coverage not found. Run 'task go-install'."
+    cmds:
+      - go-test-coverage --config=.testcoverage.yml
+
+  vet:
+    desc: Run go vet
+    cmds:
+      - go vet ./cmd ./impl/... ./mock
+
+  vulncheck:
+    desc: Run govulncheck (requires golang.org/x/vuln/cmd/govulncheck)
+    preconditions:
+      - sh: command -v govulncheck
+        msg: "govulncheck not found. Run 'task go-install'."
+    cmds:
+      - govulncheck -show verbose ./cmd/... ./impl/...
+
+  gocyclo:
+    desc: Run gocyclo
+    preconditions:
+      - sh: command -v gocyclo
+        msg: "gocyclo not found. Install with 'go install github.com/fzipp/gocyclo/cmd/gocyclo@latest'."
+    cmds:
+      - gocyclo -over 15 -ignore "merge.go|_test|ociregistry.go" ./cmd ./impl/
+
+  server:
+    desc: Build the server binary into bin/ociregistry
+    summary: |
+      Builds the server binary on your desktop. Then run 'bin/ociregistry --help'
+      for testing. You can also run the server binary as a systemd service;
+      see the 'systemd-service' directory for details.
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -ldflags "{{.LDFLAGS}}" -a -o bin/ociregistry ./cmd/*.go
+
+  server-install:
+    desc: Run systemd-service/manual-install to install the server as a systemd service (requires sudo)
+    cmds:
+      - ./systemd-service/manual-install
+
+  staticcheck:
+    desc: Run staticcheck in a docker container against the code on the file system
+    cmds:
+      - |
+        docker run --rm \
+          -v {{.ROOT_DIR}}:/src:ro \
+          -v staticcheck-cache:/cache \
+          -e GOPATH=/cache/gopath \
+          -e GOMODCACHE=/cache/mod \
+          -e GOCACHE=/cache/build \
+          -e XDG_CACHE_HOME=/cache/xdg \
+          -w /src \
+          golang:{{.GO_VERSION}} \
+          sh -c 'go install honnef.co/go/tools/cmd/staticcheck@latest && $GOPATH/bin/staticcheck ./...'
+
+  image:
+    desc: Build the multi-arch server image and push it to the registry
+    cmds:
+      - docker buildx inspect ociregistry > /dev/null 2>&1 && docker buildx rm ociregistry || true
+      - docker buildx create --name ociregistry --driver docker-container
+      - |
+        docker buildx build --platform linux/arm64,linux/amd64 \
+          --builder=ociregistry \
+          --push --provenance=false --sbom=false \
+          --tag {{.IMAGE}} \
+          {{.BUILD_ARGS}} \
+          .
+
+  old-image:
+    desc: Single-arch local image build (for desktop testing)
+    cmds:
+      - docker buildx build --tag {{.IMAGE}} {{.BUILD_ARGS}} .
+
+  image-archive:
+    desc: Build the multi-arch server image as an OCI archive in dist/ (no push). Run after 'image'
+    cmds:
+      - mkdir -p {{.DIST}}
+      - |
+        docker buildx build --platform linux/arm64,linux/amd64 \
+          --builder=ociregistry \
+          --provenance=false --sbom=false \
+          --output type=oci,dest={{.DIST}}/ociregistry-image_{{.SERVER_VERSION}}.oci.tar \
+          --tag {{.IMAGE}} \
+          {{.BUILD_ARGS}} \
+          .
+
+  release-binaries:
+    desc: Build and tarball linux binaries for each of RELEASE_ARCHES into dist/
+    cmds:
+      - rm -rf {{.DIST}}/binaries && mkdir -p {{.DIST}}/binaries
+      - for: { var: RELEASE_ARCHES }
+        task: _release-binary
+        vars:
+          ARCH: '{{.ITEM}}'
+      - rm -rf {{.DIST}}/binaries
+
+  _release-binary:
+    desc: Internal (called by release-binaries)
+    internal: true
+    vars:
+      NAME: ociregistry_{{.SERVER_VERSION}}_linux_{{.ARCH}}
+      STAGE: '{{.DIST}}/binaries/{{.NAME}}'
+    env:
+      GOOS: linux
+      GOARCH: '{{.ARCH}}'
+      CGO_ENABLED: '0'
+    cmds:
+      - mkdir -p {{.STAGE}}/bin
+      - go build -trimpath -ldflags "-s -w {{.LDFLAGS}}" -o {{.STAGE}}/bin/ociregistry ./cmd
+      - cp -r systemd-service LICENSE README.md {{.STAGE}}/
+      - tar -czf {{.DIST}}/{{.NAME}}.tar.gz -C {{.DIST}}/binaries {{.NAME}}
+
+  release-notes:
+    desc: Print GitHub release notes for SERVER_VERSION (CHANGELOG section + commits since last tag)
+    silent: true
+    cmds:
+      - ./scripts/release-notes {{.SERVER_VERSION}}
+
+  helm-docs:
+    desc: Build the Helm chart README (requires github.com/norwoodj/helm-docs/cmd/helm-docs)
+    preconditions:
+      - sh: command -v helm-docs
+        msg: "helm-docs not found. Run 'task go-install'."
+    cmds:
+      - helm-docs --chart-search-root charts
+
+  helm-package:
+    desc: Build the Helm chart tarball
+    cmds:
+      - helm package charts/ociregistry
+
+  helm-push:
+    desc: Publish the Helm chart to Quay
+    cmds:
+      - helm push ociregistry-{{.CHART_VERSION}}.tgz oci://quay.io/appzygy/helm-charts
+
+  helm-artifacthub:
+    desc: Push Artifact hub verified-publisher file to Quay (requires https://oras.land/docs/installation/#linux)
+    preconditions:
+      - sh: command -v oras
+        msg: "oras not found. See https://oras.land/docs/installation/#linux"
+    cmds:
+      - |
+        oras push \
+          quay.io/appzygy/helm-charts/ociregistry:artifacthub.io \
+          --config /dev/null:application/vnd.cncf.artifacthub.config.v1+yaml \
+          charts/artifacthub-repo.yml:application/vnd.cncf.artifacthub.repository-metadata.layer.v1.yaml
+
+  update-go:
+    desc: Download and install the latest Go (requires sudo)
+    silent: true
+    cmds:
+      - ./scripts/update-golang
+
+  bump-go:
+    desc: "Set the go version in go.mod, then build and test. E.g.: task bump-go GO_VERSION_NEW=1.27.4"
+    requires:
+      vars: [GO_VERSION_NEW]
+    cmds:
+      - sed -i "s/^go .*/go {{.GO_VERSION_NEW}}/" go.mod
+      - go build ./...
+      - task: test
+
+  bump-chart:
+    desc: "Set version and appVersion in Chart.yaml. E.g.: task bump-chart CHART_VERSION_NEW=1.20.0"
+    requires:
+      vars: [CHART_VERSION_NEW]
+    cmds:
+      - 'sed -i "s/^version:.*/version: {{.CHART_VERSION_NEW}}/" charts/ociregistry/Chart.yaml'
+      - 'sed -i "s/^appVersion:.*/appVersion: {{.CHART_VERSION_NEW}}/" charts/ociregistry/Chart.yaml'

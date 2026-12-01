@@ -22,7 +22,10 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
 
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
       - name: Run govulncheck
         shell: bash
         run: |
-          make vulncheck
+          task vulncheck

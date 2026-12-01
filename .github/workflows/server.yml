@@ -17,10 +17,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
       - name: Test
         shell: bash
         run: |
-          make test
+          task test
 
   publish_server:
     runs-on: ubuntu-latest
@@ -39,15 +42,18 @@ jobs:
           username: ${{ vars.QUAY_CI_ACCOUNT }}
           password: ${{ secrets.QUAY_ROBOT_TOKEN }}
 
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
       - name: Build and push the server image
         shell: bash
         run: |
-          make image SERVER_VERSION=${{ github.ref_name }}
+          task image SERVER_VERSION=${{ github.ref_name }}
 
       - name: Save the server image as an OCI archive
         shell: bash
         run: |
-          make image-archive SERVER_VERSION=${{ github.ref_name }}
+          task image-archive SERVER_VERSION=${{ github.ref_name }}
 
       - name: Upload the image archive
         uses: actions/upload-artifact@v7

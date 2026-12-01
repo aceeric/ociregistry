@@ -17,10 +17,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
       - name: Test
         shell: bash
         run: |
-          make test
+          task test
 
       - name: Coverage Badge
         uses: vladopajic/go-test-coverage@v2

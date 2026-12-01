@@ -49,7 +49,7 @@ jobs:
           fi
           rc=0
           if [[ "$chart_ver" != "$ver" ]]; then
-            echo "::error::Chart.yaml version is $chart_ver but the tag is $tag. Run 'make bump-chart CHART_VERSION_NEW=$ver'."
+            echo "::error::Chart.yaml version is $chart_ver but the tag is $tag. Run 'task bump-chart CHART_VERSION_NEW=$ver'."
             rc=1
           fi
           if ! grep -qx "## $ver" CHANGELOG.md; then
@@ -80,10 +80,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
       - name: Build release binaries
         shell: bash
         run: |
-          make release-binaries SERVER_VERSION=${{ github.ref_name }}
+          task release-binaries SERVER_VERSION=${{ github.ref_name }}
 
       - name: Upload binaries
         uses: actions/upload-artifact@v7

@@ -18,10 +18,13 @@ jobs:
           tar -xf helm-docs_1.14.2_Linux_x86_64.tar.gz helm-docs
           sudo mv helm-docs /usr/local/bin
 
+      - name: Install Task
+        uses: go-task/setup-task@v2
+
       - name: Build the Helm chart
         shell: bash
         run: |
-          make helm-docs helm-package
+          task helm-docs helm-package
 
       - name: Login to Quay
         uses: docker/login-action@v4
@@ -33,7 +36,7 @@ jobs:
       - name: Push the Helm chart
         shell: bash
         run: |
-          make helm-push
+          task helm-push
 
       - name: Upload the chart package
         uses: actions/upload-artifact@v7

@@ -37,11 +37,11 @@ TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
 echo "Downloading $URL"
-curl -L -o "$TMPDIR/$TARBALL" "$URL"
+curl -Lo "$TMPDIR/$TARBALL" "$URL"
 
-echo "Installing to /usr/local/go (requires sudo)..."
-sudo rm -rf /usr/local/go
-sudo tar -C /usr/local -xzf "$TMPDIR/$TARBALL"
+echo "Installing to /usr/local/go"
+rm -rf /usr/local/go
+tar -C /usr/local -xzf "$TMPDIR/$TARBALL"
 
 NEW_VERSION=$(/usr/local/go/bin/go version | awk '{print $3}' | sed 's/go//')
 echo "Installed Go $NEW_VERSION"
@@ -49,5 +49,5 @@ echo "Installed Go $NEW_VERSION"
 GOMOD_VERSION=$(awk '/^go /{print $2}' "$script_dir/go.mod")
 
 if version_gt "$GOMOD_VERSION" "$NEW_VERSION"; then
-  echo "Golang was updated to $NEW_VERSION - run make bump-go GO_VERSION=$NEW_VERSION"
+  echo "Golang was updated to $NEW_VERSION - run task (or make) bump-go GO_VERSION_NEW=$NEW_VERSION"
 fi

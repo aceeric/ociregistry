@@ -9,6 +9,9 @@ After git-cloning the project:
 make server
 ```
 
+!!! Tip
+    [Task](https://taskfile.dev/) is also supported, e.g.: `task server`
+
 This command compiles the server and creates a binary called `ociregistry` in the `bin` directory relative to the project root.
 
 ## Run the server

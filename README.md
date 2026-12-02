@@ -44,6 +44,9 @@ Build the Server:
 make server
 ```
 
+> [!TIP]
+> [Task](https://taskfile.dev/) is also supported, e.g.: `task server`
+
 This command compiles the server and creates a binary `bin/ociregistry` relative to the project root.
 
 Run the Server:

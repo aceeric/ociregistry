@@ -17,6 +17,8 @@ fi
 systemctl stop ociregistry || echo  "ociregistry is not running"
 cp $script_dir/../bin/ociregistry /bin/ociregistry-server
 
+mkdir -p /var/lib/ociregistry/preload
+
 if [[ ! -f /etc/systemd/system/ociregistry.service ]]; then
   cp $script_dir/ociregistry.service /etc/systemd/system/
 else

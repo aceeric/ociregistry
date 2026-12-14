@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2.4.0
+
+13-Dec-2026
+
+1. Go 1.27.5
+2. Module updates: aws/aws-sdk-go-v2/config v1.33.30, aws/aws-sdk-go-v2/service/ecr v1.71.1, getkin/kin-openapi v0.154.0, oapi-codegen/runtime v1.10.0, urfave/cli/v3 v3.15.2
+3. Introduce [Task](https://taskfile.dev/) (Tasks same as Make targets.)
+
 ## 2.3.0
 
 27-Nov-2026
